@@ -8,7 +8,7 @@ services:
       - "8065:8065"
     environment:
       - MM_SQLSETTINGS_DRIVERNAME=postgres
-      - MM_SQLSETTINGS_DATASOURCE=postgres://mmuser:${DB_POSTGRES_PASSWORD}@mattermost-postgres:5432/mattermost?sslmode=disable
+      - MM_SQLSETTINGS_DATASOURCE=postgres://mmuser:${DB_POSTGRES_PASSWORD}@mattermost-postgres:5432/mattermost?sslmode=disable&connect_timeout=10
       - MM_SERVICESETTINGS_SITEURL=http://localhost:8065
       - MM_TEAMSSETTINGS_ENABLEOPENSERVER=false
     volumes:
@@ -18,7 +18,8 @@ services:
     networks:
       - mattermost_network
     depends_on:
-      - mattermost-postgres
+      mattermost-postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   mattermost-postgres:
@@ -26,9 +27,14 @@ services:
     container_name: mattermost-postgres
     environment:
       - POSTGRES_USER=mmuser
-      - POSTGRES_PASSWORD=${DB_POSTGRES_PASSWORD}
+      - POSTGRES_PASSWORD=${DB_POSTGRES_PASSWORD:?DB_POSTGRES_PASSWORD is not set}
       - POSTGRES_DB=mattermost
       - TZ=UTC
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mmuser -d mattermost"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -37,9 +43,14 @@ services:
 
 networks:
   mattermost_network:
+    # Фиксированное имя: сюда же подключается legacy MySQL, чтобы pgloader видел обе базы
+    name: mattermost_network
     driver: bridge
 
 volumes:
   mattermost_data:
+    # Том, созданный legacy-стеком (проект "legacy" -> legacy_mattermost_data)
+    name: legacy_mattermost_data
   mattermost_logs:
+    name: legacy_mattermost_logs
   postgres_data:
